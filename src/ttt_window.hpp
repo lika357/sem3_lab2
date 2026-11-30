@@ -10,6 +10,7 @@
 
 #include "../include/benchmark.hpp"
 #include "../include/board.hpp"
+#include "../include/infinite_board.hpp"
 #include "../include/position_generator.hpp"
 #include "../include/search.hpp"
 #include "button.hpp"
@@ -79,7 +80,16 @@ class TttWindow {
     Algorithm algorithm = Algorithm::ALPHABETA;
     TableType tableType = TableType::HASH;
 
-    Board board{3, 3};
+    InfiniteBoard board;
+    int top = -3;
+    int left = -3;
+    float rowRemainder = 0;
+    float colRemainder = 0;
+    int viewSize = 7;
+    int playDepth = 2;
+    bool editing = false;
+    ArraySequence<bool> draft;
+    int GridSize() const { return editing ? 5 : viewSize; }
     bool gameOver = false;
     bool hasRecommendation = false;
     Move recommended = {0, 0};
@@ -106,10 +116,18 @@ class TttWindow {
     }
 
     void UpdateSettingsTexts() {
+        btnNew.setText(editing ? "CLEAR SHAPE" : "NEW GAME");
+        btnClear.setText(editing ? "CLEAR SHAPE" : "CLEAR");
         btnSize.setText("SIZE N: " + std::to_string(size));
         btnLine.setText("LINE K: " + std::to_string(line));
         btnDepth.setText("DEPTH: " + std::to_string(depth));
         btnRadius.setText("RADIUS: " + (radius == RADIUS_ALL ? std::string("ALL") : std::to_string(radius)));
+        if(screen != Screen::BENCH) {
+            btnSize.setText("VIEW: " + std::to_string(viewSize));
+            btnLine.setText(editing ? "APPLY SHAPE" : "DRAW SHAPE");
+            btnRadius.setText("NEIGHBOURS: 8");
+            btnDepth.setText("DEPTH: " + std::to_string(playDepth));
+        }
         btnAlgorithm.setText(AlgorithmName(algorithm));
         btnTable.setText("TABLE: " + TableName(tableType));
     }
@@ -127,6 +145,14 @@ class TttWindow {
     }
 
     void OnSizeClick() {
+        if(screen != Screen::BENCH) {
+            if(!editing) {
+                viewSize = viewSize == 11 ? 5 : viewSize + 2;
+                BuildBoard();
+                UpdateSettingsTexts();
+            }
+            return;
+        }
         size = size >= 6 ? 3 : size + 1;
         line = size;
         depth = DefaultDepth(size);
@@ -134,6 +160,34 @@ class TttWindow {
     }
 
     void OnLineClick() {
+        if(screen != Screen::BENCH) {
+            if(editing) {
+                ArraySequence<Move> shape;
+                for(int r = 0; r < 5; r++) {
+                    for(int c = 0; c < 5; c++) {
+                        if(draft[r * 5 + c]) {
+                            shape.Append({r, c});
+                        }
+                    }
+                }
+                if(shape.empty()) {
+                    statusLabel.setText("Select at least one cell");
+                    return;
+                }
+                board.SetShape(shape);
+                ResetBoard();
+                statusLabel.setText("Shape saved (" + std::to_string(shape.GetLength()) +
+                                    " cells). Build it with X or O.");
+                return;
+            }
+            editing = true;
+            hasRecommendation = false;
+            gameOver = false;
+            statusLabel.setText("Draw on the grid, then press APPLY SHAPE");
+            UpdateSettingsTexts();
+            BuildBoard();
+            return;
+        }
         line = line >= size ? 3 : line + 1;
         if(line > size) {
             line = size;
@@ -142,11 +196,19 @@ class TttWindow {
     }
 
     void OnDepthClick() {
+        if(screen != Screen::BENCH) {
+            playDepth = playDepth == 3 ? 1 : playDepth + 1;
+            UpdateSettingsTexts();
+            return;
+        }
         depth = depth >= 9 ? 1 : depth + 1;
         UpdateSettingsTexts();
     }
 
     void OnRadiusClick() {
+        if(screen != Screen::BENCH) {
+            return;
+        }
         if(radius == RADIUS_ALL) {
             radius = 1;
         } else if(radius >= 3) {
@@ -175,9 +237,9 @@ class TttWindow {
 
     void BuildBoard() {
         cells.Clear();
-        float cellSize = std::min(80.0f, BOARD_AREA / size);
-        for(int row = 0; row < size; row++) {
-            for(int col = 0; col < size; col++) {
+        float cellSize = std::min(80.0f, BOARD_AREA / GridSize());
+        for(int row = 0; row < GridSize(); row++) {
+            for(int col = 0; col < GridSize(); col++) {
                 auto cell = std::make_unique<Button>("", cellSize - 4.0f, cellSize - 4.0f);
                 cell->setPosition(BOARD_X + col * cellSize, BOARD_Y + row * cellSize);
                 cell->setOnClick(std::bind(&TttWindow::OnCellClick, this, row, col));
@@ -188,10 +250,21 @@ class TttWindow {
     }
 
     void RefreshBoard() {
-        for(int row = 0; row < size; row++) {
-            for(int col = 0; col < size; col++) {
-                Button& cell = *cells[row * size + col];
-                CellState value = board.Get(row, col);
+        if(!editing) {
+            hintLabel.setText("Wheel: up/down   Shift+wheel: left/right\nTop left: " + std::to_string(top) +
+                              ", " + std::to_string(left));
+        } else {
+            hintLabel.setText("5 x 5 shape editor");
+        }
+        for(int row = 0; row < GridSize(); row++) {
+            for(int col = 0; col < GridSize(); col++) {
+                Button& cell = *cells[row * GridSize() + col];
+                if(editing) {
+                    cell.setText(draft[row * 5 + col] ? "X" : "");
+                    cell.setColor(draft[row * 5 + col] ? Colors::ELEMENT : Colors::BUTTON_FILL);
+                    continue;
+                }
+                CellState value = board.Get(top + row, left + col);
                 if(value == CellState::Cross) {
                     cell.setText("X");
                     cell.setColor(Colors::ELEMENT);
@@ -202,7 +275,7 @@ class TttWindow {
                     cell.setText("");
                     cell.setColor(Colors::BUTTON_FILL);
                 }
-                if(hasRecommendation && recommended.row == row && recommended.col == col) {
+                if(hasRecommendation && recommended.row == top + row && recommended.col == left + col) {
                     cell.setText("?");
                     cell.setColor(Colors::CELL_BEST);
                 }
@@ -211,7 +284,11 @@ class TttWindow {
     }
 
     void ResetBoard() {
-        board = Board(size, line);
+        board.Clear();
+        top = left = -(viewSize / 2);
+        rowRemainder = colRemainder = 0;
+        editing = false;
+        UpdateSettingsTexts();
         gameOver = false;
         hasRecommendation = false;
         infoLabel.setText("");
@@ -239,6 +316,13 @@ class TttWindow {
     }
 
     void OnCellClick(int row, int col) {
+        if(editing) {
+            draft[row * 5 + col] = !draft[row * 5 + col];
+            RefreshBoard();
+            return;
+        }
+        row += top;
+        col += left;
         if(screen == Screen::PLAY) {
             OnPlayClick(row, col);
         } else if(screen == Screen::ANALYSIS) {
@@ -252,7 +336,7 @@ class TttWindow {
         }
         board.Place(row, col, CellState::Cross);
         if(!CheckEnd()) {
-            Searcher searcher(algorithm, tableType, depth, GetRadius());
+            BoardSearcher<InfiniteBoard, std::string> searcher(algorithm, tableType, playDepth, 1);
             SearchResult result = searcher.Recommend(board, CellState::Nought);
             if(result.found) {
                 board.Place(result.move.row, result.move.col, CellState::Nought);
@@ -285,31 +369,55 @@ class TttWindow {
     }
 
     void OnRecommendClick() {
+        if(editing) {
+            return;
+        }
         if(board.Winner() != CellState::Empty || board.IsFull()) {
             statusLabel.setText("The game is over, nothing to recommend");
             return;
         }
-        Searcher searcher(algorithm, tableType, depth, GetRadius());
+        BoardSearcher<InfiniteBoard, std::string> searcher(algorithm, tableType, playDepth, 1);
         SearchResult result = searcher.Recommend(board, CellState::Nought);
         hasRecommendation = result.found;
         recommended = result.move;
-        statusLabel.setText("O should play: row " + std::to_string(result.move.row + 1) + ", col " +
-                            std::to_string(result.move.col + 1));
+        statusLabel.setText("O should play: row " + std::to_string(result.move.row) + ", col " +
+                            std::to_string(result.move.col));
         infoLabel.setText(FormatResult(result, searcher.GetTableSize()));
         RefreshBoard();
     }
 
     void OnRandomClick() {
-        int moves = std::max(2, size * size / 3);
-        board = RandomBoard(size, line, moves, std::random_device{}());
+        if(editing) {
+            return;
+        }
+        board.Clear();
+        std::mt19937 generator(std::random_device{}());
+        std::uniform_int_distribution<int> pick(0, viewSize - 1);
+        for(int i = 0; i < 6 && board.Winner() == CellState::Empty;) {
+            int row = top + pick(generator);
+            int col = left + pick(generator);
+            if(board.Get(row, col) == CellState::Empty) {
+                board.Place(row, col, i % 2 ? CellState::Nought : CellState::Cross);
+                i++;
+            }
+        }
         hasRecommendation = false;
         gameOver = false;
         infoLabel.setText("");
-        statusLabel.setText("Random position, press RECOMMEND");
+        if(!CheckEnd()) {
+            statusLabel.setText("Random position, press RECOMMEND");
+        }
         RefreshBoard();
     }
 
-    void OnClearClick() { ResetBoard(); }
+    void OnClearClick() {
+        if(editing) {
+            draft.assign(25, false);
+            RefreshBoard();
+            return;
+        }
+        ResetBoard();
+    }
 
     void OnRunClick() {
         searchRows = RunSearchBenchmark(Board(size, line), depth, GetRadius());
@@ -365,6 +473,8 @@ class TttWindow {
 
     void ShowScreen(Screen next) {
         screen = next;
+        editing = false;
+        UpdateSettingsTexts();
         while(actionLayout.getWidgetCount() > 0) { actionLayout.removeLast(); }
         menuLayout.setVisible(next == Screen::MENU);
         settingsLayout.setVisible(next != Screen::MENU);
@@ -428,11 +538,50 @@ class TttWindow {
         return event;
     }
 
+    void ScrollWheel(const sf::Event::MouseWheelScrolled& wheel, bool shift) {
+        bool horizontal = wheel.wheel == sf::Mouse::Wheel::Horizontal || shift;
+        int& origin = horizontal ? left : top;
+        float& remainder = horizontal ? colRemainder : rowRemainder;
+        remainder -= wheel.delta;
+        int steps = static_cast<int>(remainder);
+        remainder -= steps;
+        origin =
+            static_cast<int>(std::clamp(static_cast<long long>(origin) + steps, -2147483600LL, 2147483600LL));
+    }
+
     void HandleEvent(const sf::Event& rawEvent) {
         sf::Event event = ToLogical(rawEvent);
         if(screen == Screen::MENU) {
             menuLayout.handleEvent(event);
             return;
+        }
+        if(!editing && screen != Screen::BENCH) {
+            if(const auto* wheel = event.getIf<sf::Event::MouseWheelScrolled>()) {
+                using Key = sf::Keyboard::Key;
+                bool shift =
+                    sf::Keyboard::isKeyPressed(Key::LShift) || sf::Keyboard::isKeyPressed(Key::RShift);
+                ScrollWheel(*wheel, shift);
+                RefreshBoard();
+                return;
+            }
+            if(const auto* key = event.getIf<sf::Event::KeyPressed>()) {
+                using Key = sf::Keyboard::Key;
+                if(key->code == Key::Left) {
+                    left--;
+                }
+                if(key->code == Key::Right) {
+                    left++;
+                }
+                if(key->code == Key::Up) {
+                    top--;
+                }
+                if(key->code == Key::Down) {
+                    top++;
+                }
+                left = std::clamp(left, -2147483600, 2147483600);
+                top = std::clamp(top, -2147483600, 2147483600);
+                RefreshBoard();
+            }
         }
         if(settingsLayout.handleEvent(event) || actionLayout.handleEvent(event)) {
             return;
@@ -490,6 +639,7 @@ class TttWindow {
 
    public:
     TttWindow(size_t width, size_t height, const std::string& title) {
+        draft.assign(25, false);
         window.create(sf::VideoMode({static_cast<unsigned int>(width * WINDOW_SCALE),
                                      static_cast<unsigned int>(height * WINDOW_SCALE)}),
                       title);
@@ -500,7 +650,7 @@ class TttWindow {
         titleLabel.setPosition(ElementPositions::TITLE_X, ElementPositions::TITLE_Y);
         statusLabel.setPosition(ElementPositions::RESULT_X, ElementPositions::RESULT_Y);
         infoLabel.setPosition(ElementPositions::RESULT_X, ElementPositions::RESULT_Y + 35.0f);
-        hintLabel.setPosition(ElementPositions::RESULT_X, ElementPositions::RESULT_Y - 35.0f);
+        hintLabel.setPosition(BOARD_X + BOARD_AREA + 20.0f, BOARD_Y);
 
         menuLayout.append(btnPlay);
         menuLayout.append(btnAnalysis);

@@ -1,7 +1,5 @@
 #pragma once
 
-#include "array_sequence.hpp"
-
 #include <chrono>
 #include <memory>
 #include <stdexcept>
@@ -9,6 +7,7 @@
 
 #include "HashDictionary.hpp"
 #include "TreeDictionary.hpp"
+#include "array_sequence.hpp"
 #include "board.hpp"
 #include "evaluator.hpp"
 #include "i_dictionary.hpp"
@@ -16,15 +15,11 @@
 enum class Algorithm { MINIMAX, ALPHABETA };
 enum class TableType { NONE, HASH, TREE };
 
-enum class BoundType {
-    Exact = 0,
-    Lower = 1,
-    Upper = 2
-};
+enum class BoundType { Exact = 0, Lower = 1, Upper = 2 };
 
 struct TableEntry {
     int value = 0;
-    size_t depth = 0;  
+    size_t depth = 0;
     BoundType bound = BoundType::Exact;
 };
 
@@ -32,8 +27,8 @@ struct SearchResult {
     bool found = false;
     Move move = {0, 0};
     int score = 0;
-    size_t nodes = 0; 
-    size_t hits = 0;  
+    size_t nodes = 0;
+    size_t hits = 0;
     double ms = 0;
 };
 
@@ -50,24 +45,24 @@ inline std::string TableName(TableType type) {
     }
     return "NONE";
 }
-
-class Searcher {
+template <typename GameBoard, typename Key>
+class BoardSearcher {
    private:
     const int INF = 1000000000;
 
     Algorithm algorithm;
-    size_t depth;  
-    size_t radius; 
-    std::unique_ptr<IDictionary<unsigned long long, TableEntry>> table;
-    size_t nodes = 0;  
-    size_t hits = 0;  
+    size_t depth;
+    size_t radius;
+    std::unique_ptr<IDictionary<Key, TableEntry>> table;
+    size_t nodes = 0;
+    size_t hits = 0;
 
     static CellState Other(CellState player) {
         return player == CellState::Nought ? CellState::Cross : CellState::Nought;
     }
 
     bool UseTable(const TableEntry& entry, int remaining, int& alpha, int& beta, int& value) const {
-        if(entry.depth != static_cast<size_t>(remaining)) {  
+        if(entry.depth != static_cast<size_t>(remaining)) {
             return false;
         }
         value = entry.value;
@@ -82,7 +77,7 @@ class Searcher {
         return alpha >= beta;
     }
 
-    int Run(Board& board, int remaining, int alpha, int beta, CellState player) {
+    int Run(GameBoard& board, int remaining, int alpha, int beta, CellState player) {
         nodes++;
         CellState winner = board.Winner();
         if(winner == CellState::Nought) {
@@ -98,7 +93,7 @@ class Searcher {
             return Evaluate(board);
         }
 
-        unsigned long long key = board.GetKey(player);
+        Key key = board.GetKey(player);
         int origAlpha = alpha;
         int origBeta = beta;
         if(table) {
@@ -113,7 +108,7 @@ class Searcher {
         bool prune = algorithm == Algorithm::ALPHABETA;
         bool maximizing = player == CellState::Nought;
         int best = maximizing ? -INF : INF;
-        ArraySequence<Move> moves = board.GetMoves(static_cast<int>(radius));  
+        ArraySequence<Move> moves = board.GetMoves(static_cast<int>(radius));
         for(const Move& move : moves) {
             board.Place(move.row, move.col, player);
             int value = Run(board, remaining - 1, alpha, beta, Other(player));
@@ -136,7 +131,7 @@ class Searcher {
         if(table) {
             TableEntry entry;
             entry.value = best;
-            entry.depth = static_cast<size_t>(remaining);  
+            entry.depth = static_cast<size_t>(remaining);
             entry.bound = BoundType::Exact;
             if(best <= origAlpha) {
                 entry.bound = BoundType::Upper;
@@ -149,7 +144,7 @@ class Searcher {
     }
 
    public:
-    Searcher(Algorithm algorithm, TableType tableType, size_t depth, size_t radius)  
+    BoardSearcher(Algorithm algorithm, TableType tableType, size_t depth, size_t radius)
         : algorithm(algorithm), depth(depth), radius(radius) {
         if(depth < 1) {
             throw std::invalid_argument("Depth must be positive");
@@ -158,13 +153,13 @@ class Searcher {
             throw std::invalid_argument("Radius must be positive");
         }
         if(tableType == TableType::HASH) {
-            table.reset(new HashDictionary<unsigned long long, TableEntry>());
+            table.reset(new HashDictionary<Key, TableEntry>());
         } else if(tableType == TableType::TREE) {
-            table.reset(new TreeDictionary<unsigned long long, TableEntry>());
+            table.reset(new TreeDictionary<Key, TableEntry>());
         }
     }
 
-    SearchResult Recommend(Board board, CellState player = CellState::Nought) {
+    SearchResult Recommend(GameBoard board, CellState player = CellState::Nought) {
         SearchResult result;
         nodes = 0;
         hits = 0;
@@ -175,7 +170,7 @@ class Searcher {
 
         ArraySequence<Move> moves;
         if(board.Winner() == CellState::Empty && !board.IsFull()) {
-            moves = board.GetMoves(static_cast<int>(radius)); 
+            moves = board.GetMoves(static_cast<int>(radius));
         }
         bool prune = algorithm == Algorithm::ALPHABETA;
         bool maximizing = player == CellState::Nought;
@@ -209,3 +204,5 @@ class Searcher {
 
     size_t GetTableSize() const { return table ? table->GetCount() : 0; }
 };
+
+using Searcher = BoardSearcher<Board, unsigned long long>;

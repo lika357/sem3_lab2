@@ -1,21 +1,17 @@
 #pragma once
 
-#include "array_sequence.hpp"
-
 #include <algorithm>
 #include <cstdlib>
 #include <stdexcept>
+
+#include "array_sequence.hpp"
 
 struct Move {
     int row;
     int col;
 };
 
-enum class CellState {
-    Empty = 0,
-    Cross = 1,
-    Nought = 2
-};
+enum class CellState { Empty = 0, Cross = 1, Nought = 2 };
 
 class Board {
    private:
@@ -24,8 +20,7 @@ class Board {
     ArraySequence<CellState> cells;
 
     bool IsInside(int row, int col) const {
-        return row >= 0 && row < static_cast<int>(size) &&
-               col >= 0 && col < static_cast<int>(size);
+        return row >= 0 && row < static_cast<int>(size) && col >= 0 && col < static_cast<int>(size);
     }
 
     void CheckCell(int row, int col) const {
@@ -61,8 +56,7 @@ class Board {
     }
 
    public:
-    Board(size_t size = 3, size_t lineLength = 3)
-        : size(size), lineLength(lineLength) {
+    Board(size_t size = 3, size_t lineLength = 3) : size(size), lineLength(lineLength) {
         if(size < 1 || size * size > 36) {
             throw std::invalid_argument("Board size must be from 1 to 6");
         }

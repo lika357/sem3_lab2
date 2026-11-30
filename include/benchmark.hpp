@@ -1,7 +1,5 @@
 #pragma once
 
-#include "array_sequence.hpp"
-
 #include <algorithm>
 #include <chrono>
 #include <fstream>
@@ -11,21 +9,22 @@
 
 #include "HashDictionary.hpp"
 #include "TreeDictionary.hpp"
+#include "array_sequence.hpp"
 #include "board.hpp"
 #include "search.hpp"
 
 struct BenchRow {
     std::string name;
     int score;
-    size_t nodes;  
-    size_t hits;  
+    size_t nodes;
+    size_t hits;
     double ms;
 };
 
 struct DictBenchRow {
     std::string name;
     std::string order;
-    size_t count; 
+    size_t count;
     double ms;
 };
 
@@ -38,7 +37,7 @@ inline ArraySequence<BenchRow> RunSearchBenchmark(const Board& board, size_t dep
             Searcher searcher(algorithm, type, depth, radius);
             SearchResult result = searcher.Recommend(board, CellState::Nought);
             rows.Append({AlgorithmName(algorithm) + "+" + TableName(type), result.score, result.nodes,
-                            result.hits, result.ms});
+                         result.hits, result.ms});
         }
     }
     return rows;
@@ -61,8 +60,8 @@ inline ArraySequence<DictBenchRow> RunDictionaryBenchmark(size_t count) {
     ArraySequence<unsigned long long> ascending;
     for(size_t i = 0; i < count; i++) { ascending.Append(i); }
     ArraySequence<unsigned long long> descending;
-    for(int i = static_cast<int>(ascending.GetLength()) - 1; i >= 0; i--) { 
-        descending.Append(ascending[static_cast<size_t>(i)]); 
+    for(int i = static_cast<int>(ascending.GetLength()) - 1; i >= 0; i--) {
+        descending.Append(ascending[static_cast<size_t>(i)]);
     }
     ArraySequence<unsigned long long> shuffled = ascending;
     std::mt19937 generator(42);

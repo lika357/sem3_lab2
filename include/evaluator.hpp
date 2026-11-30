@@ -21,14 +21,15 @@ inline int Evaluate(const Board& board) {
             for(int d = 0; d < 4; d++) {
                 int endRow = static_cast<int>(row) + static_cast<int>(length - 1) * dRow[d];
                 int endCol = static_cast<int>(col) + static_cast<int>(length - 1) * dCol[d];
-                if(endRow < 0 || endRow >= static_cast<int>(size) || endCol < 0 || endCol >= static_cast<int>(size)) {
+                if(endRow < 0 || endRow >= static_cast<int>(size) || endCol < 0 ||
+                   endCol >= static_cast<int>(size)) {
                     continue;
                 }
                 size_t crosses = 0;
                 size_t noughts = 0;
                 for(size_t i = 0; i < length; i++) {
-                    CellState cell = board.Get(static_cast<int>(row) + static_cast<int>(i) * dRow[d], 
-                                              static_cast<int>(col) + static_cast<int>(i) * dCol[d]);
+                    CellState cell = board.Get(static_cast<int>(row) + static_cast<int>(i) * dRow[d],
+                                               static_cast<int>(col) + static_cast<int>(i) * dCol[d]);
                     if(cell == CellState::Cross) {
                         crosses++;
                     } else if(cell == CellState::Nought) {

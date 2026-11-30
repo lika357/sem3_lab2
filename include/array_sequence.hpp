@@ -45,7 +45,7 @@ class ArraySequence {
         for(const T& item : init) { Append(item); }
     }
 
-    template<typename Iterator>
+    template <typename Iterator>
     ArraySequence(Iterator first, Iterator last) : data(nullptr), length(0), capacity(0) {
         for(Iterator it = first; it != last; ++it) { Append(*it); }
     }
@@ -76,20 +76,20 @@ class ArraySequence {
     ~ArraySequence() { delete[] data; }
 
     void Append(const T& item) {
-    if(length == capacity) {
-        Grow();
+        if(length == capacity) {
+            Grow();
+        }
+        data[length] = item;
+        length++;
     }
-    data[length] = item;
-    length++;
-}
 
-void Append(T&& item) {
-    if(length == capacity) {
-        Grow();
+    void Append(T&& item) {
+        if(length == capacity) {
+            Grow();
+        }
+        data[length] = std::move(item);
+        length++;
     }
-    data[length] = std::move(item);
-    length++;
-}
 
     void assign(size_t count, const T& value) {
         Clear();

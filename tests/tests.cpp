@@ -275,7 +275,9 @@ void TestBoardWinner() {
 
 void TestBoardDraw() {
     Board board(3, 3);
-    CellState pattern[3][3] = {{CellState::Cross, CellState::Nought, CellState::Cross}, {CellState::Cross, CellState::Nought, CellState::Nought}, {CellState::Nought, CellState::Cross, CellState::Cross}};
+    CellState pattern[3][3] = {{CellState::Cross, CellState::Nought, CellState::Cross},
+                               {CellState::Cross, CellState::Nought, CellState::Nought},
+                               {CellState::Nought, CellState::Cross, CellState::Cross}};
     for(int r = 0; r < 3; r++) {
         for(int c = 0; c < 3; c++) { board.Place(r, c, pattern[r][c]); }
     }

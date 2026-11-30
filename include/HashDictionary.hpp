@@ -1,19 +1,19 @@
 #pragma once
 
-#include "array_sequence.hpp"
-#include "hash_functions.hpp"
-#include "i_dictionary.hpp"
-
 #include <cstddef>
 #include <functional>
 #include <stdexcept>
 #include <utility>
 
+#include "array_sequence.hpp"
+#include "hash_functions.hpp"
+#include "i_dictionary.hpp"
+
 template <typename Key, typename Value>
 class HashDictionary : public IDictionary<Key, Value> {
    private:
-    static constexpr double MIN_LOAD_FACTOR = 0.25;  
-    static constexpr double MAX_LOAD_FACTOR = 0.75;  
+    static constexpr double MIN_LOAD_FACTOR = 0.25;
+    static constexpr double MAX_LOAD_FACTOR = 0.75;
 
     struct Entry {
         Key key;
@@ -132,6 +132,13 @@ class HashDictionary : public IDictionary<Key, Value> {
     void Clear() override {
         for(size_t i = 0; i < buckets.GetLength(); i++) { buckets[i].Clear(); }
         count = 0;
+    }
+
+    template <typename Function>
+    void ForEach(Function visit) const {
+        for(const Bucket& bucket : buckets) {
+            for(const Entry& entry : bucket) { visit(entry.key, entry.value); }
+        }
     }
 
     size_t GetLongestChain() const {
