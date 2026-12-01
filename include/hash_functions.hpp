@@ -2,6 +2,7 @@
 
 #include <string>
 #include <type_traits>
+#include <utility>
 
 template <typename T, typename = typename std::enable_if<std::is_integral<T>::value>::type>
 size_t GetHashCode(T value) {
@@ -18,4 +19,7 @@ inline size_t GetHashCode(const std::string& value) {
         hash *= 16777619u;
     }
     return static_cast<size_t>(hash & 0x7fffffff);
+}
+inline size_t GetHashCode(const std::pair<int, int>& coordinates) {
+    return GetHashCode(coordinates.first) * 31u + GetHashCode(coordinates.second);
 }

@@ -134,8 +134,7 @@ class HashDictionary : public IDictionary<Key, Value> {
         count = 0;
     }
 
-    template <typename Function>
-    void ForEach(Function visit) const {
+    void ForEach(const std::function<void(const Key&, const Value&)>& visit) const override {
         for(const Bucket& bucket : buckets) {
             for(const Entry& entry : bucket) { visit(entry.key, entry.value); }
         }

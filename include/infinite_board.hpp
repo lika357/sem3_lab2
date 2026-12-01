@@ -1,30 +1,28 @@
+
 #pragma once
 
-#include <cstdint>
+#include <algorithm>
+#include <memory>
+#include <utility>
 
 #include "HashDictionary.hpp"
 #include "evaluator.hpp"
 
 class InfiniteBoard {
    private:
-    HashDictionary<unsigned long long, CellState> cells;
+    using Coordinate = std::pair<int, int>;
+    using CellDictionary = IDictionary<Coordinate, CellState>;
+
+    std::unique_ptr<CellDictionary> cells = std::make_unique<HashDictionary<Coordinate, CellState>>();
     ArraySequence<ArraySequence<Move>> shapes;
 
-    static unsigned long long Key(int row, int col) {
-        return (static_cast<unsigned long long>(static_cast<uint32_t>(row)) << 32) |
-               static_cast<uint32_t>(col);
+    static bool ByPosition(const Move& a, const Move& b) {
+        return a.row == b.row ? a.col < b.col : a.row < b.row;
     }
 
-    template <typename Function>
-    void ForEachPiece(Function visit) const {
-        cells.ForEach([&](unsigned long long key, CellState mark) {
-            visit(static_cast<int32_t>(key >> 32), static_cast<int32_t>(key), mark);
-        });
-    }
-
-    static void AppendOnce(ArraySequence<Move>& moves, HashDictionary<unsigned long long, bool>& seen,
-                           int row, int col) {
-        auto key = Key(row, col);
+    static void AppendOnce(ArraySequence<Move>& moves, IDictionary<Coordinate, bool>& seen, int row,
+                           int col) {
+        Coordinate key{row, col};
         if(!seen.ContainsKey(key)) {
             seen.Add(key, true);
             moves.Append({row, col});
@@ -33,8 +31,9 @@ class InfiniteBoard {
 
     ArraySequence<Move> Anchors(const ArraySequence<Move>& shape) const {
         ArraySequence<Move> anchors;
-        HashDictionary<unsigned long long, bool> seen;
-        ForEachPiece([&](int row, int col, CellState) {
+        HashDictionary<Coordinate, bool> seen;
+        cells->ForEach([&](const Coordinate& position, CellState) {
+            const auto& [row, col] = position;
             for(const Move& part : shape) { AppendOnce(anchors, seen, row - part.row, col - part.col); }
         });
         return anchors;
@@ -47,43 +46,84 @@ class InfiniteBoard {
         }
     }
 
+    InfiniteBoard(const InfiniteBoard& other) : shapes(other.shapes) {
+        other.cells->ForEach([&](const Coordinate& position, CellState mark) {
+             cells->Add(position, mark);
+             });
+    }
+
+    InfiniteBoard& operator=(const InfiniteBoard& other) {
+        if(this != &other) {
+            InfiniteBoard copy(other);
+            cells.swap(copy.cells);
+            std::swap(shapes, copy.shapes);
+        }
+        return *this;
+    }
+
     void SetShape(const ArraySequence<Move>& shape) {
         if(shape.empty()) {
             throw std::invalid_argument("Empty shape");
         }
-        shapes = {shape};
-    }
+        ArraySequence<ArraySequence<Move>> rotations;
+        ArraySequence<Move> rotated = shape;
+        for(int turn = 0; turn < 4; ++turn) {
+            int top = rotated[0].row;
+            int left = rotated[0].col;
+            for(const Move& part : rotated) {
+                top = std::min(top, part.row);
+                left = std::min(left, part.col);
+            }
+            for(Move& part : rotated) {
+                part.row -= top;
+                part.col -= left;
+            }
+            std::sort(rotated.begin(), rotated.end(), ByPosition);
 
+            bool alreadyPresent = std::any_of(rotations.begin(), rotations.end(), [&](const auto& saved) {
+                return saved.GetLength() == rotated.GetLength() &&
+                       std::equal(saved.begin(), saved.end(), rotated.begin(),
+                                  [](Move a, Move b) { return a.row == b.row && a.col == b.col; });
+            });
+            if(!alreadyPresent) {
+                rotations.Append(rotated);
+            }
+            for(Move& part : rotated) { part = {part.col, -part.row}; }
+        }
+        shapes = std::move(rotations);
+    }
     CellState Get(int row, int col) const {
-        auto key = Key(row, col);
-        return cells.ContainsKey(key) ? cells.Get(key) : CellState::Empty;
+        Coordinate key{row, col};
+        return cells->ContainsKey(key) ? cells->Get(key) : CellState::Empty;
     }
 
     void Place(int row, int col, CellState mark) {
         if(mark == CellState::Empty || Get(row, col) != CellState::Empty) {
             throw std::invalid_argument("Invalid move");
         }
-        cells.Add(Key(row, col), mark);
+        cells->Add({row, col}, mark);
     }
-
     void Erase(int row, int col) {
-        auto key = Key(row, col);
-        if(cells.ContainsKey(key)) {
-            cells.Remove(key);
+        Coordinate key{row, col};
+        if(cells->ContainsKey(key)) {
+            cells->Remove(key);
         }
     }
 
-    void Clear() { cells.Clear(); }
+    void Clear() { cells->Clear(); }
+
     bool IsFull() const { return false; }
 
     ArraySequence<Move> GetMoves(int) const {
         ArraySequence<Move> moves;
-        if(cells.GetCount() == 0) {
+        if(cells->GetCount() == 0) {
             moves.Append({0, 0});
             return moves;
         }
-        HashDictionary<unsigned long long, bool> seen;
-        ForEachPiece([&](int row, int col, CellState) {
+        HashDictionary<Coordinate, bool> seen;
+
+        cells->ForEach([&](const Coordinate& position, CellState) {
+            const auto& [row, col] = position;
             for(int dr = -1; dr <= 1; dr++) {
                 for(int dc = -1; dc <= 1; dc++) {
                     if(Get(row + dr, col + dc) == CellState::Empty) {
@@ -92,20 +132,21 @@ class InfiniteBoard {
                 }
             }
         });
-        std::sort(moves.begin(), moves.end(),
-                  [](Move a, Move b) { return a.row == b.row ? a.col < b.col : a.row < b.row; });
+        std::sort(moves.begin(), moves.end(), ByPosition);
         return moves;
     }
-
     CellState Winner() const {
         CellState winner = CellState::Empty;
-        ForEachPiece([&](int row, int col, CellState mark) {
+        cells->ForEach([&](const Coordinate& position, CellState mark) {
             if(winner != CellState::Empty) {
                 return;
             }
+            const auto& [row, col] = position;
             for(const auto& shape : shapes) {
+                int top = row - shape[0].row;
+                int left = col - shape[0].col;
                 bool matches = std::all_of(shape.begin(), shape.end(), [&](Move part) {
-                    return Get(row + part.row - shape[0].row, col + part.col - shape[0].col) == mark;
+                    return Get(top + part.row, left + part.col) == mark;
                 });
                 if(matches) {
                     winner = mark;
@@ -115,7 +156,6 @@ class InfiniteBoard {
         });
         return winner;
     }
-
     int Score() const {
         long long total = 0;
         for(const auto& shape : shapes) {
@@ -136,16 +176,17 @@ class InfiniteBoard {
         }
         return static_cast<int>(std::clamp(total, 1LL - WIN, 1LL * WIN - 1));
     }
-
     std::string GetKey(CellState player) const {
-        ArraySequence<std::pair<unsigned long long, CellState>> pieces;
-        cells.ForEach([&](auto key, CellState mark) { pieces.Append({key, mark}); });
+        ArraySequence<std::pair<Coordinate, CellState>> pieces;
+        cells->ForEach([&](const Coordinate& position, CellState mark) { pieces.Append({position, mark}); });
         if(pieces.GetLength() > 1) {
             std::sort(pieces.begin(), pieces.end());
         }
         std::string result = std::to_string(static_cast<int>(player));
-        for(auto [key, mark] : pieces) {
-            result += "/" + std::to_string(key) + ":" + std::to_string(static_cast<int>(mark));
+        for(const auto& [position, mark] : pieces) {
+            const auto& [row, col] = position;
+            result += "/" + std::to_string(row) + "," + std::to_string(col) + ":" +
+                      std::to_string(static_cast<int>(mark));
         }
         return result;
     }

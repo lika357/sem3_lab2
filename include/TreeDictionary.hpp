@@ -32,6 +32,16 @@ class TreeDictionary : public IDictionary<Key, Value> {
         ClearRec(node->right);
         delete node;
     }
+    static void ForEachRec(const Node<Key, Value>* node,
+                           const std::function<void(const Key&, const Value&)>& visit) {
+        if(node == nullptr) {
+            return;
+        }
+
+        ForEachRec(node->left, visit);
+        visit(node->key, node->value);
+        ForEachRec(node->right, visit);
+    }
 
     NodePtr CloneRec(const NodePtr node) const {
         if(node == nullptr) {
@@ -254,6 +264,9 @@ class TreeDictionary : public IDictionary<Key, Value> {
             return false;
         }
         return SameTreeRec(node, subTree.root);
+    }
+    void ForEach(const std::function<void(const Key&, const Value&)>& visit) const override {
+        ForEachRec(root, visit);
     }
 
     const Node<Key, Value>* GetRoot() const { return root; }
